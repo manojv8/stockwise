@@ -1310,7 +1310,8 @@ async function fetchDividendViaAlpaca(ticker) {
   const data = await res.json();
   const divs = (data.corporate_actions && data.corporate_actions.cash_dividends) || [];
   const annualRate = divs.reduce((s,d)=>s+(d.rate||0),0);
-  return { annualRate: +annualRate.toFixed(4), yield: 0, paymentCount: divs.length, source: 'alpaca', ts: Date.now() };
+  const px = (stockCache[ticker.toUpperCase()]||{}).price || 0;
+  return { annualRate: +annualRate.toFixed(4), yield: px>0?+(annualRate/px).toFixed(6):0, paymentCount: divs.length, source: 'alpaca', ts: Date.now() };
 }
 
 async function fetchDividendData(ticker, market) {
@@ -1329,7 +1330,7 @@ async function fetchDividendData(ticker, market) {
 
   const promise = (async () => {
     if (market !== 'india') {
-      try { const r = await fetchDividendViaAlpaca(ticker); if (r.annualRate > 0) { dividendCache[key]=r; return r; } } catch(e) {}
+      try { const r = await fetchDividendViaAlpaca(ticker); dividendCache[key]=r; return r; } catch(e) {}
     }
     const proxies = getYFDividendProxies(ticker, market);
     let bestResult = null;
