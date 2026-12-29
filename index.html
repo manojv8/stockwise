@@ -1301,6 +1301,18 @@ function parseYFDividendResponse(text, ticker) {
  */
 const dividendInflight = {};
 
+
+async function fetchDividendViaAlpaca(ticker) {
+  const start = new Date(Date.now() - 365*86400*1000).toISOString().slice(0,10);
+  const url = 'https://data.alpaca.markets/v1beta1/corporate-actions?symbols=' + encodeURIComponent(ticker.toUpperCase()) + '&types=cash_dividend&start=' + start;
+  const res = await fetchWithTimeout(url, 12000, { headers: { 'APCA-API-KEY-ID': ALPACA_KEY, 'APCA-API-SECRET-KEY': ALPACA_SECRET } });
+  if (!res.ok) throw new Error('Alpaca div ' + res.status);
+  const data = await res.json();
+  const divs = (data.corporate_actions && data.corporate_actions.cash_dividends) || [];
+  const annualRate = divs.reduce((s,d)=>s+(d.rate||0),0);
+  return { annualRate: +annualRate.toFixed(4), yield: 0, paymentCount: divs.length, source: 'alpaca', ts: Date.now() };
+}
+
 async function fetchDividendData(ticker, market) {
   const key = ticker.toUpperCase() + ':' + market;
   const cached = dividendCache[key];
@@ -1316,6 +1328,9 @@ async function fetchDividendData(ticker, market) {
   if (dividendInflight[key]) return dividendInflight[key];
 
   const promise = (async () => {
+    if (market !== 'india') {
+      try { const r = await fetchDividendViaAlpaca(ticker); if (r.annualRate > 0) { dividendCache[key]=r; return r; } } catch(e) {}
+    }
     const proxies = getYFDividendProxies(ticker, market);
     let bestResult = null;
 
