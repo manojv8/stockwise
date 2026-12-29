@@ -566,6 +566,11 @@
             <div class="nw-seg-val" id="nw-us-val">$0.00</div>
             <div class="nw-seg-change" id="nw-us-change">—</div>
           </div>
+          <div class="nw-seg" style="border-left:3px solid var(--green);cursor:pointer" onclick="editHysa()">
+            <div class="nw-seg-label">🏦 US HYSA ✏️</div>
+            <div class="nw-seg-val" id="nw-hysa-val">$0.00</div>
+            <div class="nw-seg-change" id="nw-hysa-apy" style="color:var(--green)">Tap to add</div>
+          </div>
           <div class="nw-seg india">
             <div class="nw-seg-label">🇮🇳 India Portfolio</div>
             <div class="nw-seg-val" id="nw-india-val-usd">$0.00</div>
@@ -1001,6 +1006,8 @@ const PROXY = 'https://grntqhcywbkakqtfozpi.supabase.co/functions/v1/anthropic-p
 // ==========================================
 let currentUser = null;
 let usHoldings = [], indiaHoldings = [];
+let hysa = JSON.parse(localStorage.getItem('sw_hysa') || '{"amount":0,"apy":0}');
+function editHysa(){ const a=prompt('HYSA amount ($)', hysa.amount||''); if(a===null) return; const apy=prompt('APY % (e.g. 4.0)', hysa.apy||''); if(apy===null) return; hysa={amount:parseFloat(a)||0, apy:parseFloat(apy)||0}; localStorage.setItem('sw_hysa', JSON.stringify(hysa)); renderCombinedNetWorth(); showToast('✅ HYSA saved'); }
 let usWatchlist    = JSON.parse(localStorage.getItem('sw_watchlist_us')    || '["SPY","QQQ","BRK.B"]');
 let indiaWatchlist = JSON.parse(localStorage.getItem('sw_watchlist_india') || '["HDFCBANK","RELIANCE","INFY"]');
 let stockCache = {}, indiaCache = {};
@@ -2335,22 +2342,22 @@ async function renderCombinedNetWorth() {
   usHoldings.forEach(h => { const p=stockCache[h.ticker]; const c=h.cost*h.shares; usCost+=c; usTotal+=(p&&p.price&&!p.error)?p.price*h.shares:c; });
   indiaHoldings.forEach(h => { const p=indiaCache[h.ticker]; const c=h.cost*h.shares; indiaCost+=c; indiaTotal+=(p&&p.price&&!p.error)?p.price*h.shares:c; });
   const indiaTotalUSD=inrToUsd(indiaTotal), indiaCostUSD=inrToUsd(indiaCost);
-  const combined=usTotal+indiaTotalUSD;
+  const combined=usTotal+indiaTotalUSD+(hysa.amount||0);
   document.getElementById('nw-total').textContent = '$'+combined.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   document.getElementById('nw-fx-rate').textContent = fxRateINR?fxRateINR.toFixed(2):'--';
   document.getElementById('nw-us-val').textContent = '$'+usTotal.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   const usGainPct=usCost>0?((usTotal-usCost)/usCost)*100:0;
   document.getElementById('nw-us-change').innerHTML='<span style="color:'+(usGainPct>=0?'var(--green)':'var(--red)')+'">'+( usGainPct>=0?'+':'')+usGainPct.toFixed(2)+'%</span>';
-  document.getElementById('nw-india-val-usd').textContent = '$'+indiaTotalUSD.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  document.getElementById('nw-hysa-val').textContent='$'+(hysa.amount||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); document.getElementById('nw-hysa-apy').textContent=hysa.apy?hysa.apy+'% APY · $'+((hysa.amount*hysa.apy/100)/12).toFixed(2)+'/mo interest':'Tap to add'; document.getElementById('nw-india-val-usd').textContent = '$'+indiaTotalUSD.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   document.getElementById('nw-india-inr-val').textContent = '₹'+indiaTotal.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
   const allocCard=document.getElementById('nw-alloc-card');
   if ((usTotal>0||indiaTotalUSD>0) && allocCard) {
     allocCard.style.display='block';
-    const usPct=combined>0?(usTotal/combined)*100:50, inPct=100-usPct;
-    document.getElementById('nw-alloc-bar').innerHTML='<div class="allocation-segment" style="width:'+usPct+'%;background:#5b8fff"></div><div class="allocation-segment" style="width:'+inPct+'%;background:#FF9933"></div>';
+    const usPct=combined>0?(usTotal/combined)*100:0, inPct=combined>0?(indiaTotalUSD/combined)*100:0, hyPct=Math.max(0,100-usPct-inPct);
+    document.getElementById('nw-alloc-bar').innerHTML='<div class="allocation-segment" style="width:'+usPct+'%;background:#5b8fff"></div><div class="allocation-segment" style="width:'+inPct+'%;background:#FF9933"></div><div class="allocation-segment" style="width:'+hyPct+'%;background:#00e5a0"></div>';
     document.getElementById('nw-alloc-legend').innerHTML=
       '<div class="legend-item"><div class="legend-dot" style="background:#5b8fff"></div><div class="legend-name">🇺🇸 US</div><div class="legend-val">$'+usTotal.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:0})+'</div><div class="legend-pct">'+usPct.toFixed(1)+'%</div></div>'+
-      '<div class="legend-item"><div class="legend-dot" style="background:#FF9933"></div><div class="legend-name">🇮🇳 India (USD)</div><div class="legend-val">$'+indiaTotalUSD.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:0})+'</div><div class="legend-pct">'+inPct.toFixed(1)+'%</div></div>';
+      '<div class="legend-item"><div class="legend-dot" style="background:#FF9933"></div><div class="legend-name">🇮🇳 India (USD)</div><div class="legend-val">$'+indiaTotalUSD.toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:0})+'</div><div class="legend-pct">'+inPct.toFixed(1)+'%</div></div>'+'<div class="legend-item"><div class="legend-dot" style="background:#00e5a0"></div><div class="legend-name">🏦 HYSA</div><div class="legend-val">$'+(hysa.amount||0).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:0})+'</div><div class="legend-pct">'+hyPct.toFixed(1)+'%</div></div>';
   }
   if (usHoldings.length && !usHoldings.some(h=>stockCache[h.ticker]&&stockCache[h.ticker].price)) renderUSPortfolio();
   if (indiaHoldings.length && !indiaHoldings.some(h=>indiaCache[h.ticker]&&indiaCache[h.ticker].price)) renderIndiaPortfolio();
