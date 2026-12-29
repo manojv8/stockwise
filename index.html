@@ -996,9 +996,9 @@
 const SUPABASE_URL = 'https://grntqhcywbkakqtfozpi.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdybnRxaGN5d2JrYWtxdGZvenBpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI2NTM0OTgsImV4cCI6MjA4ODIyOTQ5OH0.8EHk5hS2H01JvfHQYNKodOtsTmtYjF1QXCIIy7Z7dCU';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-const ALPACA_KEY    = 'PKSEEOBT7RFZ6TLRLA33D7V6LF';
-const ALPACA_SECRET = 'GX1h4Mymma6cU639S1dGbJcJjvSXZKRWnqQJE6VvtjVj';
-const ALPACA_BASE   = 'https://data.alpaca.markets/v2';
+const ALPACA_PROXY = SUPABASE_URL + '/functions/v1/alpaca-proxy';
+function alpacaUrl(path, qs){ return ALPACA_PROXY + '?path=' + encodeURIComponent(path) + '&qs=' + encodeURIComponent(qs); }
+const SB_HEADERS = { 'Authorization': 'Bearer ' + SUPABASE_KEY, 'apikey': SUPABASE_KEY };
 const PROXY = 'https://grntqhcywbkakqtfozpi.supabase.co/functions/v1/anthropic-proxy';
 
 // ==========================================
@@ -1310,8 +1310,7 @@ const dividendInflight = {};
 
 async function fetchDividendViaAlpaca(ticker) {
   const start = new Date(Date.now() - 365*86400*1000).toISOString().slice(0,10);
-  const url = 'https://data.alpaca.markets/v1beta1/corporate-actions?symbols=' + encodeURIComponent(ticker.toUpperCase()) + '&types=cash_dividend&start=' + start;
-  const res = await fetchWithTimeout(url, 12000, { headers: { 'APCA-API-KEY-ID': ALPACA_KEY, 'APCA-API-SECRET-KEY': ALPACA_SECRET } });
+  const res = await fetchWithTimeout(alpacaUrl('v1beta1/corporate-actions', 'symbols=' + ticker.toUpperCase() + '&types=cash_dividend&start=' + start), 12000, { headers: SB_HEADERS });
   if (!res.ok) throw new Error('Alpaca div ' + res.status);
   const data = await res.json();
   const divs = (data.corporate_actions && data.corporate_actions.cash_dividends) || [];
@@ -1687,11 +1686,10 @@ function fetchWithTimeout(url, ms, opts) {
 }
 
 async function fetchPricesViaAlpaca(tickers) {
-  if (!ALPACA_KEY || !ALPACA_SECRET || !tickers.length) throw new Error('No Alpaca keys');
+  if (!tickers.length) throw new Error('No tickers');
   const symbols = tickers.map(t => t.toUpperCase()).join(',');
   const res = await fetchWithTimeout(
-    ALPACA_BASE + '/stocks/snapshots?symbols=' + encodeURIComponent(symbols) + '&feed=iex', 12000,
-    { headers: { 'APCA-API-KEY-ID': ALPACA_KEY, 'APCA-API-SECRET-KEY': ALPACA_SECRET } }
+    alpacaUrl('stocks/snapshots', 'symbols=' + symbols + '&feed=iex'), 12000, { headers: SB_HEADERS }
   );
   if (!res.ok) throw new Error('Alpaca ' + res.status);
   const data = await res.json();
