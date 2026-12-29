@@ -1033,7 +1033,7 @@ async function proxiedFetch(url, ms) {
   let lastErr;
   for (let i = 0; i < 4; i++) {
     try {
-      const r = await fetchWithTimeout('https://api.allorigins.win/raw?url=' + encodeURIComponent(url), ms || 15000);
+      const r = await fetchWithTimeout(i === 0 ? SUPABASE_URL + '/functions/v1/yahoo-proxy?url=' + encodeURIComponent(url) : 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url), ms || 15000, i === 0 ? { headers: { 'Authorization': 'Bearer ' + SUPABASE_KEY, 'apikey': SUPABASE_KEY } } : undefined);
       if (r.ok) return r;
       lastErr = new Error('HTTP ' + r.status);
     } catch(e) { lastErr = e; }
