@@ -1007,7 +1007,7 @@ const PROXY = 'https://grntqhcywbkakqtfozpi.supabase.co/functions/v1/anthropic-p
 let currentUser = null;
 let usHoldings = [], indiaHoldings = [];
 let hysa = JSON.parse(localStorage.getItem('sw_hysa') || '{"amount":0,"apy":0}');
-function editHysa(){ const a=prompt('HYSA amount ($)', hysa.amount||''); if(a===null) return; const apy=prompt('APY % (e.g. 4.0)', hysa.apy||''); if(apy===null) return; hysa={amount:parseFloat(a)||0, apy:parseFloat(apy)||0}; localStorage.setItem('sw_hysa', JSON.stringify(hysa)); renderCombinedNetWorth(); showToast('✅ HYSA saved'); }
+function editHysa(){ const a=prompt('HYSA amount ($)', hysa.amount||''); if(a===null) return; const apy=prompt('APY % (e.g. 4.0)', hysa.apy||''); if(apy===null) return; hysa={amount:parseFloat(a)||0, apy:parseFloat(apy)||0}; localStorage.setItem('sw_hysa', JSON.stringify(hysa)); saveHysaToSupabase(); renderCombinedNetWorth(); showToast('✅ HYSA saved'); }
 let usWatchlist    = JSON.parse(localStorage.getItem('sw_watchlist_us')    || '["SPY","QQQ","BRK.B"]');
 let indiaWatchlist = JSON.parse(localStorage.getItem('sw_watchlist_india') || '["HDFCBANK","RELIANCE","INFY"]');
 let stockCache = {}, indiaCache = {};
@@ -1882,11 +1882,13 @@ async function loadHoldingsFromSupabase() {
     if (r.error) throw r.error;
     const data = r.data || [];
     usHoldings    = data.filter(x => !x.market || x.market==='us').map(x => ({id:x.id,ticker:x.ticker,shares:parseFloat(x.shares),cost:parseFloat(x.cost),market:'us',addedAt:x.added_at}));
+    const hy=data.find(x=>x.market==='hysa'); if(hy){hysa={amount:parseFloat(hy.shares),apy:parseFloat(hy.cost),id:hy.id}; localStorage.setItem('sw_hysa',JSON.stringify(hysa));}
     indiaHoldings = data.filter(x => x.market==='india').map(x => ({id:x.id,ticker:x.ticker,shares:parseFloat(x.shares),cost:parseFloat(x.cost),market:'india',addedAt:x.added_at}));
     showToast('✅ ' + usHoldings.length + ' US + ' + indiaHoldings.length + ' India holdings');
     renderPortfolioForMarket(currentMarket);
   } catch(e) { showToast('⚠️ Could not load portfolio'); }
 }
+async function saveHysaToSupabase(){ if(!currentUser) return; try{ if(hysa.id){ await sb.from('holdings').update({shares:hysa.amount,cost:hysa.apy}).eq('id',hysa.id).eq('user_id',currentUser.id); } else { const r=await sb.from('holdings').insert({user_id:currentUser.id,ticker:'HYSA',shares:hysa.amount,cost:hysa.apy,market:'hysa'}).select().single(); if(r.data){hysa.id=r.data.id; localStorage.setItem('sw_hysa',JSON.stringify(hysa));} } }catch(e){ console.warn('HYSA sync failed',e); } }
 async function saveHoldingToSupabase(h) {
   if (!currentUser) return null;
   const r = await sb.from('holdings').insert({user_id:currentUser.id,ticker:h.ticker,shares:h.shares,cost:h.cost,market:h.market||'us'}).select().single();
