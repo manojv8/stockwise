@@ -1026,6 +1026,23 @@ const COLORS = ['#5b8fff','#a78bfa','#00e5a0','#f5c842','#ff4d6d','#38bdf8','#fb
  * Tries both .NS (NSE) and .BO (BSE) exchanges, multiple proxies per exchange.
  * Returns an array of fetch functions to try in order.
  */
+
+// Resilient CORS fetch: try direct, then public proxies in order (Dec 2026: corsproxy.io/allorigins broke)
+async function proxiedFetch(url, ms) {
+  const attempts = [
+    () => fetchWithTimeout(url, ms || 10000),
+    () => fetchWithTimeout('https://api.allorigins.win/raw?url=' + encodeURIComponent(url), ms || 10000),
+    () => fetchWithTimeout('https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(url), ms || 10000),
+    () => fetchWithTimeout('https://corsproxy.io/?url=' + encodeURIComponent(url), ms || 10000),
+  ];
+  let lastErr;
+  for (const a of attempts) {
+    try { const r = await a(); if (r.ok) return r; lastErr = new Error('HTTP ' + r.status); }
+    catch(e) { lastErr = e; }
+  }
+  throw lastErr || new Error('All proxies failed');
+}
+
 function getYFProxies(nseTicker) {
   const t = nseTicker.toUpperCase();
   const nsUrl1 = `https://query1.finance.yahoo.com/v8/finance/chart/${t}.NS?interval=1d&range=5d`;
@@ -1034,14 +1051,14 @@ function getYFProxies(nseTicker) {
   const boUrl2 = `https://query2.finance.yahoo.com/v8/finance/chart/${t}.BO?interval=1d&range=2d`;
   return [
     // NSE attempts
-    () => fetchWithTimeout(`https://corsproxy.io/?url=${encodeURIComponent(nsUrl1)}`, 12000),
-    () => fetchWithTimeout(`https://api.allorigins.win/raw?url=${encodeURIComponent(nsUrl1)}`, 12000),
-    () => fetchWithTimeout(`https://corsproxy.io/?url=${encodeURIComponent(nsUrl2)}`, 10000),
+    () => proxiedFetch(nsUrl1, 12000),
+    () => proxiedFetch(nsUrl1, 12000),
+    () => proxiedFetch(nsUrl2, 10000),
     // BSE fallback (many small/mid-caps trade better on BSE via Yahoo)
-    () => fetchWithTimeout(`https://corsproxy.io/?url=${encodeURIComponent(boUrl1)}`, 12000),
-    () => fetchWithTimeout(`https://api.allorigins.win/raw?url=${encodeURIComponent(boUrl2)}`, 10000),
+    () => proxiedFetch(boUrl1, 12000),
+    () => proxiedFetch(boUrl2, 10000),
     // thingproxy fallback (sometimes works when others are down)
-    () => fetchWithTimeout(`https://thingproxy.freeboard.io/fetch/${nsUrl1}`, 10000),
+    
   ];
 }
 
@@ -1145,9 +1162,9 @@ function getYFDividendProxies(ticker, market) {
     // 15mo range catches full 12-month dividend cycle even with irregular payments
     const url1 = `https://query1.finance.yahoo.com/v8/finance/chart/${sym}?interval=1d&range=15mo&events=div`;
     const url2 = `https://query2.finance.yahoo.com/v8/finance/chart/${sym}?interval=1d&range=15mo&events=div`;
-    fetchers.push(() => fetchWithTimeout(`https://corsproxy.io/?url=${encodeURIComponent(url1)}`, 12000));
-    fetchers.push(() => fetchWithTimeout(`https://api.allorigins.win/raw?url=${encodeURIComponent(url1)}`, 12000));
-    fetchers.push(() => fetchWithTimeout(`https://corsproxy.io/?url=${encodeURIComponent(url2)}`, 10000));
+    fetchers.push(() => proxiedFetch(url1, 12000));
+    fetchers.push(() => proxiedFetch(url1, 12000));
+    fetchers.push(() => proxiedFetch(url2, 10000));
   }
   return fetchers;
 }
@@ -1533,7 +1550,7 @@ async function fetchSingleIndiaPrice(ticker) {
 async function fetchFxRate() {
   // Try frankfurter.app (ECB rates, completely free)
   try {
-    const res = await fetchWithTimeout('https://api.frankfurter.app/latest?from=USD&to=INR', 8000);
+    const res = await fetchWithTimeout('https://api.frankfurter.dev/v1/latest?base=USD&symbols=INR', 8000);
     if (res.ok) {
       const data = await res.json();
       const rate = data?.rates?.INR;
@@ -1677,7 +1694,7 @@ async function fetchPricesBatchStooq(tickers, market) {
   const symbols = tickers.map(mapFn).join(',');
   // Route through CORS proxy since stooq.com doesn't send CORS headers (blocks GitHub Pages)
   const stooqUrl = 'https://stooq.com/q/l/?s=' + symbols + '&f=sd2t2ohlcv&h&e=csv';
-  const res = await fetchWithTimeout('https://corsproxy.io/?url=' + encodeURIComponent(stooqUrl), 12000);
+  const res = await proxiedFetch(stooqUrl, 12000);
   if (!res.ok) throw new Error('stooq ' + res.status);
   const csv = await res.text();
   const lines = csv.trim().split('\n');
@@ -1704,7 +1721,7 @@ async function fetchPricesSingleStooq(ticker, market) {
   market = market || 'us';
   const sym = market === 'india' ? toStooqIN(ticker) : toStooqUS(ticker);
   const stooqUrl = 'https://stooq.com/q/l/?s=' + sym + '&f=sd2t2ohlcv&h&e=csv';
-  const res = await fetchWithTimeout('https://corsproxy.io/?url=' + encodeURIComponent(stooqUrl), 10000);
+  const res = await proxiedFetch(stooqUrl, 10000);
   if (!res.ok) throw new Error('stooq ' + res.status);
   const csv = await res.text();
   const lines = csv.trim().split('\n');
